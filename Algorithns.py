@@ -61,52 +61,147 @@ def smallestEnergyAndLowestWeight(energy_budget : int, weight_budget : int ,grap
     return visited_nodes
 
 
-## This algorithm is a brute force method, where it checks every possible cycle and returns the best one
-def bruteForce(energy_budget : int, weight_budget : int ,graph : Graph, start_idx : int, prev_node : PickupNode, unvisitedNodes : list[PickupNode])-> list[PickupNode]:
-    global step 
-    unvisited: list[PickupNode] = unvisitedNodes.copy()
-    if prev_node is None:
-        step = 0
-        start_node : PickupNode = graph.nodes[start_idx]
-        remaining_weight_budget = weight_budget - start_node.weight
-        unvisited.remove(start_node)
-        path = [start_node]
-        path.extend(bruteForce(energy_budget, remaining_weight_budget, graph, start_idx, start_node, unvisited))
-        return path
-    else:
-        smallest_cost = float('inf')
-        highest_value = 0
-        best_path = []
+# ## This algorithm is a brute force method, where it checks every possible cycle and returns the best one
+# def bruteForce(energy_budget : int, weight_budget : int ,graph : Graph, start_idx : int, prev_node : PickupNode, unvisitedNodes : list[PickupNode])-> list[PickupNode]:
+#     global step 
+#     unvisited: list[PickupNode] = unvisitedNodes.copy()
+#     if prev_node is None:
+#         step = 0
+#         start_node : PickupNode = graph.nodes[start_idx]
+#         remaining_weight_budget = weight_budget - start_node.weight
+#         unvisited.remove(start_node)
+#         path = [start_node]
+#         path.extend(bruteForce(energy_budget, remaining_weight_budget, graph, start_idx, start_node, unvisited))
+#         path.append(start_node)
+#         return path
+#     else:
+#         smallest_cost = float('inf')
+#         highest_value = 0
+#         best_path = []
 
-        for node in unvisited:
+#         for node in unvisited:
             
-            remaining_energy_budget = energy_budget - graph.get_edge_cost(node, prev_node)
-            remaining_weight_budget = weight_budget - node.weight
-            step += 1
-            if graph.get_edge_cost(node, graph.nodes[start_idx]) > remaining_energy_budget: ## If you can't get to the start node, not a cycle path
-                continue
-            step += 1
-            if remaining_weight_budget < 0: ## if choosing this node makes us overwieght, bad path
-                continue
-            step += 1
-            if remaining_energy_budget < 0: ## If we run out of energy, bad path, i dont think we need to check this?
-                continue
-            remaining = unvisited.copy()
-            remaining.remove(node)
-            path = [node]
-            path.extend(bruteForce(remaining_energy_budget, remaining_weight_budget, graph, start_idx, node, remaining))
-            tol_val = total_value(path)
-            path.append(graph.nodes[start_idx])
-            path_cost = total_cost(graph, path)
+#             remaining_energy_budget = energy_budget - graph.get_edge_cost(node, prev_node)
+#             remaining_weight_budget = weight_budget - node.weight
+#             step += 1
+#             if graph.get_edge_cost(node, graph.nodes[start_idx]) > remaining_energy_budget: ## If you can't get to the start node, not a cycle path
+#                 continue
+#             step += 1
+#             if remaining_weight_budget < 0: ## if choosing this node makes us overwieght, bad path
+#                 continue
+#             step += 1
+#             if remaining_energy_budget < 0: ## If we run out of energy, bad path, i dont think we need to check this?
+#                 continue
+#             remaining = unvisited.copy()
+#             remaining.remove(node)
+#             path = [node]
+#             path.extend(bruteForce(remaining_energy_budget, remaining_weight_budget, graph, start_idx, node, remaining))
+#             tol_val = total_value(path)
+#             path_cost = total_cost(
+#                 graph, [prev_node] + path + [graph.nodes[start_idx]]
+#             )
 
-            step += len(path) + len(path)
+#             step += len(path) + len(path)
 
-            if (tol_val > highest_value or (tol_val == highest_value and path_cost < smallest_cost)):
-                highest_value = tol_val
-                smallest_cost = path_cost
-                best_path = path.copy()
-            
-        return best_path
+#             if (tol_val > highest_value or (tol_val == highest_value and path_cost < smallest_cost)):
+#                 highest_value = tol_val
+#                 smallest_cost = path_cost
+#                 best_path = path.copy()
+#         print(best_path)
+#         return best_path
+
+def bruteForce(energy_budget, weight_budget, graph,
+               start_idx, prev_node, unvisitedNodes):
+
+    global step
+    step = 0
+
+    nodes = graph.nodes
+    dist, _ = floyd_warshall(graph.adj_matrix)
+
+    best_value = -1
+    best_cost = float("inf")
+    best_path = []
+    best_collected = []
+
+    def findBestRoute(current, energy, weight,
+                      collected, value, path):
+
+        global step
+        nonlocal best_value, best_cost
+        nonlocal best_path, best_collected
+
+        # Check if we can eventually return to the start
+        if dist[current][start_idx] > energy:
+            return
+
+        # Two decisions: skip or collect the current item
+        options = [False]
+
+        if current not in collected and nodes[current].weight <= weight:
+            options.append(True)
+
+        for collect in options:
+
+            remaining_weight = weight
+            new_value = value
+            new_collected = collected.copy()
+
+            if collect:
+                remaining_weight -= nodes[current].weight
+                new_value += nodes[current].value
+                new_collected.append(current)
+
+            # A route is complete whenever we return to start
+            if current == start_idx:
+
+                cost = energy_budget - energy
+
+                if (new_value > best_value or
+                    (new_value == best_value and cost < best_cost)):
+
+                    best_value = new_value
+                    best_cost = cost
+                    best_path = path.copy()
+                    best_collected = new_collected.copy()
+
+            # Evaluate every possible next vertex
+            for j in range(len(nodes)):
+
+                step += 1
+
+                if j == current:
+                    continue
+
+                travel_cost = graph.adj_matrix[current][j]
+                remaining_energy = energy - travel_cost
+
+                if remaining_energy < 0:
+                    continue
+
+                findBestRoute(
+                    j,
+                    remaining_energy,
+                    remaining_weight,
+                    new_collected,
+                    new_value,
+                    path + [j]
+                )
+
+    findBestRoute(
+        start_idx,
+        energy_budget,
+        weight_budget,
+        [],
+        0,
+        [start_idx]
+    )
+
+    print("Collected:", best_collected)
+    print("Route:", best_path)
+    print("Total Value:", best_value)
+
+    return [nodes[i] for i in best_path]
 
 def total_value(nodes : list[PickupNode]) -> int:
     total_val = 0
@@ -189,8 +284,8 @@ def maximize_reward(graph : Graph, weights, values, start, capacity, time_limit)
             for j in range(n):
 
                 step += 1
-                # Skip depot and already collected items
-                if j == start or mask & (1 << j):
+                # Skip already collected items
+                if mask & (1 << j):
                     continue
 
                 
@@ -238,7 +333,10 @@ def maximize_reward(graph : Graph, weights, values, start, capacity, time_limit)
 
     total_weight = sum(weights[j] for j in collection_order)
     total_time = dp[best_state] + dist[best_state[1]][start]
-    print(route)
+    print("Collected:", collection_order)
+    print("Route:", route)
+    print("Total Value:", best_value)
     return route
+
 
 

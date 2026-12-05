@@ -71,7 +71,7 @@ class NodeItem(QGraphicsEllipseItem):
             self
         )
 
-        self.label.setDefaultTextColor(QColor("white"))
+        self.label.setDefaultTextColor(QColor("black"))
 
         self.label.setPos(
             -self.label.boundingRect().width() / 2,
@@ -124,7 +124,7 @@ class EdgeItem(QGraphicsLineItem):
 
         # Display energy cost at the center of the edge.
         self.label = QGraphicsTextItem(str(edge.energy_cost), self)
-        self.label.setDefaultTextColor(QColor("#ededed"))
+        self.label.setDefaultTextColor(QColor("#000000"))
 
         self.node1_item.connected_edges.append(self)
         self.node2_item.connected_edges.append(self)
@@ -142,7 +142,7 @@ class EdgeItem(QGraphicsLineItem):
         )
 
         # Center the energy cost label.
-        midpoint = (p1 + p2) / 2
+        midpoint = p1 + (p2 - p1) * 0.4
 
         self.label.setPos(
             midpoint.x() - self.label.boundingRect().width() / 2,
