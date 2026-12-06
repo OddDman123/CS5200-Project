@@ -1,0 +1,204 @@
+Brute Force
+
+First, Floyd-Warshall is used on the graph to get shortest path distances between every pair of vertices.
+between any pair of vertices. This is helpful so the brute force algorithm can optimally
+path to any vertex it needs to. This is O(V^3) time, which is polynomial so it does not
+affect the scaling since the brute force is slower to begin with.
+
+Then, the brute force algorithm evaluates every permutation of items.
+This serves as determining every possible order the items could be picked up in.
+
+For example, for 3 items.
+A,B,C
+
+the permutations are:
+P(3,0) + P(3,1) + P(3,2) + P(3,3)
+None,
+(A), (B), (C),
+(A -> B), (A -> C), (B -> A), (B -> C), (C -> A), (C -> B),
+(A -> B -> C), (A -> C -> B), (B -> A -> C), (B -> C -> A), (C -> A -> B), (C -> B -> A)
+
+Each permutation can be evaluated in a for loop.
+
+So for each permutation:
+
+    Ensure the path from Start -> item 1 -> item 2... -> start is <= energy budget. (The distance is retrieved from Floyd-Warshall matrix)
+    Ensure the sum of item weights is <= weight budget
+
+    Then, calculate total value of the items. If this new sum is greater than the current best, make
+    this permutation of items the best order. If it ties the sum, the permutation with the least
+    energy consumption is chosen.
+
+After each permutation is evaluated, the best order will be found.
+
+The route can then be found by using the Floyd-Warshall predecessor matrix.
+
+
+Like imagine you have 3 items
+
+so you need P(3,0), P(3,1) P(3,2) P(3,3)
+
+now you have collection of all permutations
+
+Then loop over each permutation. 
+First, add up all the weights and make sure it's within budget
+Then, check the Floyd-Warshall to see if distance is ok. So start node -> item 1 -> item 2.. -> start node
+
+only if it is valid for both of those, set this as the best path if it has the highest reward so far
+
+Time complexity analysis:
+
+1. Floyd-Warshall: O(n^3)
+
+2. Generating permutations: O(n!)
+
+3. Evaluating each permutation: O(n)
+    - Summing item weights, path distances, and values are each O(n)
+    - Updating best collecting order is O(n)
+
+4. Reconstructing route: O(n^2)
+    - There is at most n + 1 shortest path segments to reconstruct, and each segment can contain 
+    up to n vertices
+
+Overall complexity: O(n^3 + n! * n + n^2)
+Which becomes: O(n * n!)
+
+Space Complexity:
+Floyd-Warshall distance and predecessor matrix: O(n^2)
+Reconstructed physical route: O(n^2)
+
+So overall space complexity is: O(n^2)
+
+Dynamic Programming Approach:
+
+First, Floyd-Warshall is done again so shortest path distances can be referenced between any pair
+of vertices.
+
+The DP approach uses a bottom-up approach to progressively solve larger subproblems.
+In this case, the larger subproblems are collecting more and more items.
+
+So initially you calculate DP for 0 items, then 1 item, and so on. The notable improvement from
+brute force is that by doing this, the DP approach does not need to recalculate all the permutations.
+
+For example, to calculate the possible ways to collect 3 items (A,B,C), brute force has to do every possible ordering which is O(n!).
+With this DP approach, the optimal way of collecting the previous ordering was already calculated.
+
+The DP can be defined as followed:
+
+Base Case:
+
+DP[{}][start] = 0
+
+Initially, no items have been collected, the current vertex is the starting vertex, 
+and no energy has been consumed. All other DP entries are initially infinity.
+
+Options:
+
+1. The distance for each possible ending vertex in S - {j}
+
+DP[S][j] = min(DP[S - {j}][i] + dist[i][j]) for all i in S - {j}
+
+S = set of collected items
+j = item being collected last
+i = possible ending vertex before collecting j
+S - {j} = set of items collected before j
+
+
+Recurrence explained in words: 
+When adding item j, we previously had to collect the items before that which is represented
+by S - {j}, which simply means the set not including the item we are adding. But, we need to
+check each possible ending vertex i, since there may be multiple ways to end the collection of S - {j}
+items.
+
+To see this, look at this example:
+
+Items: A,B,C,D
+
+Previous State: {A,B,C}
+Item being added: A
+
+DP[{A,B,C,D}][{D}] = min(DP[A,B,C][A] + dist[A][D], DP[A,B,C][B] + dist[B][D], DP[A,B,C][C] + dist[C][D])
+
+Let's walk through what this means:
+The first term: DP[{A,B,C,D}][{D}]
+
+This means we are evaluating adding item D. Since we are adding item D, the previous set must have been
+{A,B,C}. 
+
+Now, the min has 3 different terms since there are 3 items in the previous set. Basically meaning,
+we must have previously come from 3 nodes: A, B, or C. Each term then retreives the minimum energy
+required to come from any of those nodes, and adds it with the distance required to go to the item we
+are currently adding, D.
+
+
+
+The possible collection orders of A,B,C can be written as:
+A->B->C
+A->C->B
+B->A->C
+B->C->A
+C->A->B
+C->B->A
+
+Notice from these paths, that there actually multiple paths that come from a previous item. Like take
+for example item A.
+C->B->A
+B->C->A
+
+Thats the benefit of the DP. instead of having to calculate both of these, it only needs to retreives
+the A,B,C paths that end with A, and it will get the optimal result in one operation, since they were
+already previously calculated.
+
+
+Read below for a more detailed look at one of the terms:
+Inside the min, look at just the first term: DP[A,B,C][A] + dist[A][D]
+This is saying, retrieve the energy required for previously collecting B,C and then adding A.
+Notably, adding A to previously collected items B,C and has multiple different possible paths:
+B->C->A
+C->B->A
+
+This is the benefit of the DP, these multiple possible paths get reused from past subproblems.
+
+It allowed for these two paths of 4 item collections to be condensed into one operation:
+C->B->A->D
+B->C->A->D
+
+So at 4 item collections, the operations get halved compared to brute force. This gap gets even wider
+as number of possible item collections increase.
+
+
+
+Time complexity analysis:
+
+1. Floyd-Warshall: O(n^3)
+
+2. Number of possible DP states: O(n * 2^n)
+    - There are 2^n possible subsets of items that can be collected
+    - Each subset can have at most n possible ending vertices
+
+3. Evaluating each DP state: O(n)
+    - There are at most n - 1 possible previous ending vertices
+      to evaluate in the recurrence
+    - Summing item weights and values is O(n) per subset
+    - Checking the energy and weight constraints is O(1)
+      once the totals are calculated
+
+4. Reconstructing collection order: O(n)
+    - There are at most n collected items to reconstruct
+    using the DP parent dictionary
+
+5. Reconstructing route: O(n^2)
+    - There are at most n + 1 shortest path segments to reconstruct,
+    and each segment can contain up to n vertices
+
+Overall complexity: O(n^3 + n * 2^n * n + n + n^2)
+Which becomes: O(n^2 * 2^n)
+
+Space Complexity:
+Floyd-Warshall distance and predecessor matrix: O(n^2)
+DP table: O(n * 2^n)
+DP parent table: O(n * 2^n)
+Reconstructed collection order: O(n)
+Reconstructed physical route: O(n^2)
+
+So overall space complexity is: O(n * 2^n)

@@ -34,7 +34,7 @@ from PyQt6.QtCore import (
 )
 
 from Graph import Graph, PickupNode, Edge
-from Algorithns import smallestEnergyAndLowestWeight, bruteForce, show_steps, maximize_reward
+from Algorithns import smallestEnergyAndLowestWeight, bruteForce, show_steps, maximize_reward, greedyHeuristic
 
 ## Yes the graph visualizer is AI code, no I don't think it'll matter for grading
 class NodeItem(QGraphicsEllipseItem):
@@ -176,6 +176,9 @@ class GraphVisualizer(QGraphicsView):
 
     def draw_graph(self):
 
+        if hasattr(self, "path_timer"):
+            self.path_timer.stop()
+
         self.scene.clear()
         self.node_items.clear()
 
@@ -276,7 +279,9 @@ class GraphVisualizer(QGraphicsView):
         Each step highlights the next node and
         the edge connecting it to the previous node.
         """
-
+        if hasattr(self, "path_timer"):
+            self.path_timer.stop()
+            self.path_timer.deleteLater()
         self.path = path
         self.path_index = 0
 
@@ -440,9 +445,15 @@ class MainWindow(QMainWindow):
             lambda: self.find_paths("DP")
         )
 
+        self.find_heuristic_path_button = QPushButton("Find Path, using Greedy Heuristic")
+        self.find_heuristic_path_button.clicked.connect(
+            lambda: self.find_paths("heuristic")
+        )
+
         path_layout.addWidget(self.find_mst_path_button)
         path_layout.addWidget(self.find_brute_path_button)
         path_layout.addWidget(self.find_DP_path_button)
+        path_layout.addWidget(self.find_heuristic_path_button)
 
         control_layout.addWidget(path_group)
 
@@ -470,37 +481,61 @@ class MainWindow(QMainWindow):
             f"Generated graph with {number_of_nodes} nodes."
         )
 
-    def find_paths(self, algoritm : int):
+    def find_paths(self, algoritm: int):
 
         energy = self.energy_budget.value()
         weight = self.weight_budget.value()
         path = []
+
         match algoritm:
             case "mst":
-                path = smallestEnergyAndLowestWeight(energy, weight, self.graph,0)  # start_idx)
+                path, collected = smallestEnergyAndLowestWeight(
+                    energy, weight, self.graph, 0
+                )
+
             case "brute":
-                path = bruteForce(energy, weight, self.graph ,0, None, self.graph.nodes)
+                path, collected = bruteForce(
+                    energy, weight, self.graph, 0, None, self.graph.nodes
+                )
+
+            case "heuristic":
+                path, collected = greedyHeuristic(
+                    energy, weight, self.graph, 0
+                )
+
             case "DP":
                 weights = []
                 for node in self.graph.nodes:
                     weights.append(node.weight)
+
                 values = []
                 for node in self.graph.nodes:
                     values.append(node.value)
-                idx_path = maximize_reward(graph, weights, values, 0, weight, energy)
+
+                idx_path, collected = maximize_reward(
+                    self.graph, weights, values, 0, weight, energy
+                )
+
                 for idx in idx_path:
-                    path.append(graph.nodes[idx])
+                    path.append(self.graph.nodes[idx])
 
         if not path:
             self.status_label.setText("No valid path found.")
             return
 
         print(show_steps())
-        # Animate the returned path
+
         self.visualizer.animate_path(path)
 
+        route_names = [node.name for node in path]
+        collected_names = [self.graph.nodes[i].name for i in collected]
+        total_value = sum(self.graph.nodes[i].value for i in collected)
+
         self.status_label.setText(
-            f"Found path with {len(path)} nodes."
+            f"Route: {route_names}\n"
+            f"Collected: {collected_names}\n"
+            f"Total Value: {total_value}\n"
+            f"Steps: {show_steps()}"
         )
 
 if __name__ == "__main__":

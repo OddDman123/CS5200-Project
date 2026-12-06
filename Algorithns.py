@@ -1,4 +1,5 @@
 from Graph import *
+from itertools import permutations
 
 step = 0
 ## This file shows the greedy algroithm used to determine the best path for the graph
@@ -58,7 +59,7 @@ def smallestEnergyAndLowestWeight(energy_budget : int, weight_budget : int ,grap
         ## we have one conditionals
         step += 1
     
-    return visited_nodes
+    return visited_nodes, [graph.nodes.index(node) for node in visited_nodes]
 
 
 # ## This algorithm is a brute force method, where it checks every possible cycle and returns the best one
@@ -110,6 +111,7 @@ def smallestEnergyAndLowestWeight(energy_budget : int, weight_budget : int ,grap
 #         print(best_path)
 #         return best_path
 
+
 def bruteForce(energy_budget, weight_budget, graph,
                start_idx, prev_node, unvisitedNodes):
 
@@ -117,91 +119,150 @@ def bruteForce(energy_budget, weight_budget, graph,
     step = 0
 
     nodes = graph.nodes
-    dist, _ = floyd_warshall(graph.adj_matrix)
+    n = len(nodes)
 
-    best_value = -1
-    best_cost = float("inf")
-    best_path = []
+    dist, pred = floyd_warshall(graph.adj_matrix)
+
+    best_value = 0
+    best_cost = 0
     best_collected = []
 
-    def findBestRoute(current, energy, weight,
-                      collected, value, path):
+    # Generate permutations of every possible collection size
+    for k in range(n + 1):
+        for order in permutations(range(n), k):
 
-        global step
-        nonlocal best_value, best_cost
-        nonlocal best_path, best_collected
+            step += 1
 
-        # Check if we can eventually return to the start
-        if dist[current][start_idx] > energy:
-            return
+            # Check weight constraint
+            weight = sum(nodes[j].weight for j in order)
 
-        # Two decisions: skip or collect the current item
-        options = [False]
+            if weight > weight_budget:
+                continue
 
-        if current not in collected and nodes[current].weight <= weight:
-            options.append(True)
+            # Calculate shortest travel cost, including return
+            stops = [start_idx] + list(order) + [start_idx]
 
-        for collect in options:
+            energy = sum(
+                dist[a][b] for a, b in zip(stops, stops[1:])
+            )
 
-            remaining_weight = weight
-            new_value = value
-            new_collected = collected.copy()
+            # Check energy constraint
+            if energy > energy_budget:
+                continue
 
-            if collect:
-                remaining_weight -= nodes[current].weight
-                new_value += nodes[current].value
-                new_collected.append(current)
+            # Calculate total collected value
+            value = sum(nodes[j].value for j in order)
 
-            # A route is complete whenever we return to start
-            if current == start_idx:
+            # Update best solution
+            if (value > best_value or
+                (value == best_value and energy < best_cost)):
 
-                cost = energy_budget - energy
+                best_value = value
+                best_cost = energy
+                best_collected = list(order)
 
-                if (new_value > best_value or
-                    (new_value == best_value and cost < best_cost)):
+    # Reconstruct the full physical route
+    stops = [start_idx] + best_collected + [start_idx]
+    best_path = [start_idx]
 
-                    best_value = new_value
-                    best_cost = cost
-                    best_path = path.copy()
-                    best_collected = new_collected.copy()
+    for a, b in zip(stops, stops[1:]):
+        segment = reconstruct_path(a, b, pred)
+        best_path.extend(segment[1:])
 
-            # Evaluate every possible next vertex
-            for j in range(len(nodes)):
+    # print("Collected:", best_collected)
+    # print("Route:", best_path)
+    # print("Total Value:", best_value)
+    # print("Total Weight:", sum(nodes[j].weight for j in best_collected))
+    # print("Total Energy:", best_cost)
 
-                step += 1
+    return [nodes[i] for i in best_path], best_collected
 
-                if j == current:
-                    continue
+def greedyHeuristic(energy_budget, weight_budget, graph, start_idx):
 
-                travel_cost = graph.adj_matrix[current][j]
-                remaining_energy = energy - travel_cost
+    global step
+    step = 0
 
-                if remaining_energy < 0:
-                    continue
+    nodes = graph.nodes
+    n = len(nodes)
 
-                findBestRoute(
-                    j,
-                    remaining_energy,
-                    remaining_weight,
-                    new_collected,
-                    new_value,
-                    path + [j]
-                )
+    dist, pred = floyd_warshall(graph.adj_matrix)
 
-    findBestRoute(
-        start_idx,
-        energy_budget,
-        weight_budget,
-        [],
-        0,
-        [start_idx]
-    )
+    current = start_idx
+    remaining_energy = energy_budget
+    remaining_weight = weight_budget
 
-    print("Collected:", best_collected)
-    print("Route:", best_path)
-    print("Total Value:", best_value)
+    collected = []
+    uncollected = set(range(n))
 
-    return [nodes[i] for i in best_path]
+    while uncollected:
+
+        best_item = None
+        best_score = -1
+
+        # Evaluate every uncollected item
+        for j in uncollected:
+
+            step += 1
+
+            weight = nodes[j].weight
+            value = nodes[j].value
+            travel_energy = dist[current][j]
+
+            # Check weight constraint
+            if weight > remaining_weight:
+                continue
+
+            # Check energy constraint, including return trip
+            if travel_energy + dist[j][start_idx] > remaining_energy:
+                continue
+
+            # Additional energy required compared to returning now
+            additional_energy = (
+                travel_energy
+                + dist[j][start_idx]
+                - dist[current][start_idx]
+            )
+
+            # Normalize weight and energy costs
+            weight_cost = weight / max(weight_budget, 1)
+            energy_cost = additional_energy / max(energy_budget, 1)
+
+            # Calculate heuristic score
+            score = value / max(weight_cost + energy_cost, 0.000001)
+
+            if score > best_score:
+                best_score = score
+                best_item = j
+
+        # No more feasible items
+        if best_item is None:
+            break
+
+        # Collect the highest scoring item
+        remaining_energy -= dist[current][best_item]
+        remaining_weight -= nodes[best_item].weight
+
+        collected.append(best_item)
+        uncollected.remove(best_item)
+
+        current = best_item
+
+    # Reconstruct the full physical route
+    stops = [start_idx] + collected + [start_idx]
+    route = [start_idx]
+
+    for a, b in zip(stops, stops[1:]):
+        segment = reconstruct_path(a, b, pred)
+        route.extend(segment[1:])
+
+    # print("Collected:", collected)
+    # print("Route:", route)
+    # print("Total Value:", sum(nodes[j].value for j in collected))
+    # print("Total Weight:", weight_budget - remaining_weight)
+    # print("Total Energy:",
+    #       energy_budget - remaining_energy + dist[current][start_idx])
+
+    return [nodes[i] for i in route], collected
 
 def total_value(nodes : list[PickupNode]) -> int:
     total_val = 0
@@ -224,119 +285,132 @@ def show_steps()-> int:
 def floyd_warshall(graph):
     n = len(graph)
     dist = [row[:] for row in graph]
-    next_node = [[j for j in range(n)] for i in range(n)]
+    pred = [[i for j in range(n)] for i in range(n)]
 
     for k in range(n):
         for i in range(n):
             for j in range(n):
                 if dist[i][k] + dist[k][j] < dist[i][j]:
                     dist[i][j] = dist[i][k] + dist[k][j]
-                    next_node[i][j] = next_node[i][k]
+                    pred[i][j] = pred[k][j]
 
-    return dist, next_node
+    return dist, pred
 
 
-def reconstruct_path(start, end, next_node):
-    path = [start]
+def reconstruct_path(start, end, pred):
+    path = [end]
 
-    while start != end:
-        start = next_node[start][end]
-        path.append(start)
+    while end != start:
+        end = pred[start][end]
+        path.append(end)
+
+    path.reverse()
 
     return path
+from itertools import combinations
 
-## The DP state is DP[S][i] = t, S being the items chosen, i being the current_pos, and t being the minimum travel time
-def maximize_reward(graph : Graph, weights, values, start, capacity, time_limit):
+def maximize_reward(graph: Graph, weights, values,
+                    start, capacity, time_limit):
+
     global step
     step = 0
-    n = len(graph.adj_matrix)
-    dist, next_node = floyd_warshall(graph.adj_matrix)
 
-    # DP state: (collected items, current location)
-    # Stored value: minimum travel time
-    dp = {(0, start): 0}
+    n = len(graph.adj_matrix)
+    dist, pred = floyd_warshall(graph.adj_matrix)
+
+    # Base case: no items collected
+    base_state = (frozenset(), start)
+
+    dp = {base_state: 0}
     parent = {}
 
     best_value = 0
-    best_state = (0, start)
+    best_time = 0
+    best_state = base_state
 
-    # Group reachable states by number of collected items
-    layers = [{(0, start)}] + [set() for _ in range(n)]
+    # Evaluate subsets in increasing order of size
+    for k in range(1, n + 1):
+        for items in combinations(range(n), k):
 
-    for layer in layers:
-        for mask, i in layer:
-            time = dp[(mask, i)]
+            S = frozenset(items)
 
-            weight = sum(
-                weights[k] for k in range(n)
-                if mask & (1 << k)
-            )
+            weight = sum(weights[i] for i in S)
+            value = sum(values[i] for i in S)
 
-            value = sum(
-                values[k] for k in range(n)
-                if mask & (1 << k)
-            )
+            if weight > capacity:
+                continue
 
-            if value > best_value:
-                best_value = value
-                best_state = (mask, i)
+            # Evaluate every possible ending vertex
+            for j in S:
 
-            for j in range(n):
+                previous_items = S - {j}
 
-                step += 1
-                # Skip already collected items
-                if mask & (1 << j):
+                min_time = float("inf")
+                best_parent = None
+
+                # Base case transition
+                if len(previous_items) == 0:
+                    min_time = dp[base_state] + dist[start][j]
+                    best_parent = base_state
+                    step += 1
+
+                else:
+                    # Evaluate every possible previous ending vertex
+                    for i in previous_items:
+
+                        step += 1
+
+                        previous_state = (previous_items, i)
+
+                        time = (
+                            dp.get(previous_state, float("inf"))
+                            + dist[i][j]
+                        )
+
+                        if time < min_time:
+                            min_time = time
+                            best_parent = previous_state
+
+                # Check energy constraint, including return trip
+                total_time = min_time + dist[j][start]
+
+                if total_time > time_limit:
                     continue
 
-                
-                # Check weight constraint
-                if weight + weights[j] > capacity:
-                    continue
+                # Store the completed DP entry
+                dp[(S, j)] = min_time
+                parent[(S, j)] = best_parent
 
-                new_time = time + dist[i][j]
+                # Update best solution
+                if (value > best_value or
+                    (value == best_value and total_time < best_time)):
 
-                # Check time constraint, including return trip
-                if new_time + dist[j][start] > time_limit:
-                    continue
-
-                new_mask = mask | (1 << j)
-                new_state = (new_mask, j)
-
-                # DP recurrence
-                if new_time < dp.get(new_state, float("inf")):
-                    dp[new_state] = new_time
-                    parent[new_state] = (mask, i)
-
-                    layers[new_mask.bit_count()].add(new_state)
+                    best_value = value
+                    best_time = total_time
+                    best_state = (S, j)
 
     # Reconstruct collection order
     collection_order = []
     state = best_state
 
-    while state != (0, start):
+    while state != base_state:
         collection_order.append(state[1])
         state = parent[state]
 
     collection_order.reverse()
 
-    # Add starting and ending depot
+    # Reconstruct physical route
     stops = [start] + collection_order + [start]
-
-    # Expand shortest paths into the complete physical route
     route = [start]
 
-    for i in range(len(stops) - 1):
-        segment = reconstruct_path(
-            stops[i], stops[i + 1], next_node
-        )
+    for a, b in zip(stops, stops[1:]):
+        segment = reconstruct_path(a, b, pred)
         route.extend(segment[1:])
 
-    total_weight = sum(weights[j] for j in collection_order)
-    total_time = dp[best_state] + dist[best_state[1]][start]
-    print("Collected:", collection_order)
-    print("Route:", route)
-    print("Total Value:", best_value)
-    return route
+    # print("Collected:", collection_order)
+    # print("Route:", route)
+    # print("Total Value:", best_value)
+    # print("Total Weight:", sum(weights[j] for j in collection_order))
+    # print("Total Energy:", best_time)
 
-
-
+    return route, collection_order
