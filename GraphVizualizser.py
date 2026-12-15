@@ -36,7 +36,7 @@ from PyQt6.QtCore import (
 from Graph import Graph, PickupNode, Edge
 from Algorithns import smallestEnergyAndLowestWeight, bruteForce, show_steps, maximize_reward, greedyHeuristic
 
-## Yes the graph visualizer is AI code, no I don't think it'll matter for grading
+
 class NodeItem(QGraphicsEllipseItem):
     """Visual representation of a PickupNode."""
 
